@@ -25,20 +25,23 @@ import {
 } from '@interop/ed25519-signature'
 import { DataIntegrityProof } from '@interop/data-integrity-proof'
 import { ZcapClient } from '@interop/ezcap'
+import { AUTHZ_PROFILE_SPEC_ID } from '@interop/storage-core'
 import jsigs from '@interop/jsonld-signatures'
 import {
   CapabilityDelegation,
   createRootCapability,
   documentLoader as zcapDocumentLoader
 } from '@interop/zcap'
+import type { CaveatHandler } from '@interop/zcap'
 import type {
   ICapabilityDelegationProof,
   IDocumentLoader,
   IRemoteDocument
 } from '@interop/data-integrity-core'
 
-import { PwsClient } from '../../src/index.js'
+import { OWN_RESOURCES_ONLY_CAVEAT, PwsClient } from '../../src/index.js'
 import type { IDelegatedZcap, ISigner } from '../../src/index.js'
+import { serviceDescriptionFor } from '../helpers/stubClient.js'
 
 const SERVER_URL = 'https://pws.example'
 const SPACE_URL = `${SERVER_URL}/space/space-1/`
@@ -152,11 +155,14 @@ function serveSpaceRoot(controller: string): string {
  *
  * @param zcap {IDelegatedZcap}
  * @param expectedRootCapability {string}
+ * @param [supportedCaveats] {Map}   the caveat handlers the verifier
+ *   understands, by caveat type; none by default
  * @returns {Promise<{verified: boolean, error?: unknown}>}
  */
 async function verifyDelegation(
   zcap: IDelegatedZcap,
-  expectedRootCapability: string
+  expectedRootCapability: string,
+  supportedCaveats?: Map<string, CaveatHandler>
 ): Promise<{ verified: boolean; error?: unknown }> {
   const suite = bothSuites()
   return jsigs.verify(zcap, {
@@ -164,7 +170,8 @@ async function verifyDelegation(
     purpose: new CapabilityDelegation({
       expectedRootCapability,
       allowTargetAttenuation: true,
-      suite
+      suite,
+      supportedCaveats
     }),
     documentLoader: verifyingLoader
   })
@@ -298,5 +305,72 @@ describe('fromSigner delegation proofs', () => {
         allowedActions: ['GET']
       })
     ).rejects.toThrow('https://w3id.org/security/data-integrity/v2')
+  })
+
+  it('signs a grant that carries a caveat with eddsa-jcs-2022, and a re-delegation beneath it embeds the caveat', async () => {
+    const alice = await signingKey()
+    const bob = await signingKey()
+    const rootId = serveSpaceRoot(alice.did)
+    const description = serviceDescriptionFor(SERVER_URL)
+    for (const entry of description.specs[AUTHZ_PROFILE_SPEC_ID] ?? []) {
+      Object.assign(entry, { zcapCaveats: ['OwnResourcesOnly'] })
+    }
+
+    const guestGrant = await PwsClient.fromSigner({
+      baseServerUrl: `${SERVER_URL}/`,
+      signer: alice.signer,
+      serviceDescription: description
+    }).grant({
+      to: bob.did,
+      actions: ['POST', 'PUT', 'DELETE'],
+      target: TARGET_URL,
+      spaceUrl: SPACE_URL,
+      caveats: [OWN_RESOURCES_ONLY_CAVEAT]
+    })
+    expect(guestGrant.caveat).toEqual([{ type: 'OwnResourcesOnly' }])
+    expect(delegationProof(guestGrant).cryptosuite).toBe('eddsa-jcs-2022')
+    // A verifier that was not told it understands the caveat refuses the
+    // chain. One that was calls its handler with the caveat.
+    expect((await verifyDelegation(guestGrant, rootId)).verified).toBe(false)
+    const seen: string[] = []
+    const supportedCaveats = new Map<string, CaveatHandler>([
+      [
+        'OwnResourcesOnly',
+        async ({ capability }) => {
+          seen.push(capability.id)
+          return { valid: true }
+        }
+      ]
+    ])
+    expect(
+      (await verifyDelegation(guestGrant, rootId, supportedCaveats)).verified
+    ).toBe(true)
+    expect(seen).toEqual([guestGrant.id])
+
+    // The guest re-delegates with no `caveats` option, to a server listing no
+    // `zcapCaveats`. The verifier still finds the parent's caveat in the chain.
+    const child = await PwsClient.fromSigner({
+      baseServerUrl: `${SERVER_URL}/`,
+      signer: bob.signer,
+      serviceDescription: serviceDescriptionFor(SERVER_URL)
+    }).grant({
+      to: 'did:example:carol',
+      actions: ['PUT'],
+      expires: guestGrant.expires,
+      capability: guestGrant
+    })
+    expect(child).not.toHaveProperty('caveat')
+    expect((await verifyDelegation(child, rootId)).verified).toBe(false)
+    seen.length = 0
+    expect(
+      (await verifyDelegation(child, rootId, supportedCaveats)).verified
+    ).toBe(true)
+    expect(seen).toEqual([guestGrant.id])
+
+    // The signature covers the caveat, so removing it breaks the proof.
+    const { caveat: _removed, ...stripped } = guestGrant
+    expect(
+      (await verifyDelegation(stripped as IDelegatedZcap, rootId)).verified
+    ).toBe(false)
   })
 })

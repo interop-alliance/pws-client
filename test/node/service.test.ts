@@ -240,6 +240,21 @@ describe('selectServiceVersion', () => {
     expect(attempt).toThrow(/offered: 0\.4, 1\.0/)
   })
 
+  it('prefers the v0.2 authorization profile entry, which lists `zcapCaveats`', () => {
+    const info = selectServiceVersion(
+      describing({
+        pws: [{ version: '0.5' }],
+        authz: [
+          { version: '0.1' },
+          { version: '0.2', zcapCaveats: ['OwnResourcesOnly'] }
+        ]
+      })
+    )
+    const profile = info.entries[AUTHZ_PROFILE_SPEC_ID]
+    expect(profile.version).toBe('0.2')
+    expect(profile.zcapCaveats).toEqual(['OwnResourcesOnly'])
+  })
+
   it('exposes the chosen authorization profile entry and its members', () => {
     const info = selectServiceVersion(exampleDescription())
     const profile = info.entries[AUTHZ_PROFILE_SPEC_ID]
@@ -256,7 +271,7 @@ describe('selectServiceVersion', () => {
       )
     expect(attempt).toThrow(IncompatibleServerError)
     expect(attempt).toThrow(
-      /no version of https:\/\/w3id\.org\/pws\/authz-profile this client speaks \(offered: none; supported: 0\.1\)/
+      /no version of https:\/\/w3id\.org\/pws\/authz-profile this client speaks \(offered: none; supported: 0\.2, 0\.1\)/
     )
   })
 
@@ -265,11 +280,11 @@ describe('selectServiceVersion', () => {
       selectServiceVersion(
         describing({
           pws: [{ version: '0.5' }],
-          authz: [{ version: '0.2' }, { version: '1.0' }, { features: [] }]
+          authz: [{ version: '0.3' }, { version: '1.0' }, { features: [] }]
         })
       )
     expect(attempt).toThrow(IncompatibleServerError)
-    expect(attempt).toThrow(/authz-profile .*offered: 0\.2, 1\.0/)
+    expect(attempt).toThrow(/authz-profile .*offered: 0\.3, 1\.0/)
   })
 
   it('reads a feature from the chosen entry of the named specification', () => {

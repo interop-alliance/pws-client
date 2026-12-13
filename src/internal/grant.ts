@@ -36,14 +36,33 @@ import { isValidTarget } from '@interop/zcap'
 import { dereferencedTarget, type ClientContext } from './request.js'
 import { canonicalSpaceUrl } from './layout.js'
 import { rootCapabilityId } from './rootCapability.js'
-import { NotSupportedError, ValidationError } from '../errors.js'
-import type { GrantOptions, IDelegatedZcap, IZcap } from '../types.js'
+import {
+  CaveatNotSupportedError,
+  NotSupportedError,
+  ValidationError
+} from '../errors.js'
+import type { GrantOptions, ICaveat, IDelegatedZcap, IZcap } from '../types.js'
 
 /**
  * The token a server lists on its authorization profile entry when it accepts
  * a capability whose `invocationTarget` is a DID URL.
  */
 const DID_URL_TARGETS_FEATURE = 'did-url-targets'
+
+/**
+ * The caveat that lets a grant reach only the Resources its delegate created.
+ * Pass it in the `caveats` of a grant on a shared Collection. It applies to
+ * every action the grant allows, reads included.
+ */
+export const OWN_RESOURCES_ONLY_CAVEAT: Readonly<ICaveat> = Object.freeze({
+  type: 'OwnResourcesOnly'
+})
+
+/**
+ * The cryptosuite a capability that carries a caveat must be signed with. It
+ * signs the capability's JSON as written, so the caveat object is covered.
+ */
+const CAVEAT_CRYPTOSUITE = 'eddsa-jcs-2022'
 
 /**
  * Roots a grant in its Space: the root capability id
@@ -482,32 +501,145 @@ export async function delegateGrant(
 }
 
 /**
- * Signs the delegation of a grant whose parent and target are settled.
+ * Refuses a grant with caveats unless the server that answers `url` claims to
+ * enforce each one. A server that omits `zcapCaveats` from its authorization
+ * profile entry may ignore the `caveat` member, and the grant would act there
+ * as an unrestricted one. The server asked is the one that answers `url`,
+ * which is not always the one this client was configured for.
  *
  * @param context {ClientContext}
  * @param options {object}
- * @param options.options {GrantOptions}   the delegate, actions and expiry
+ * @param options.caveats {ICaveat[]}   the caveats the grant would carry
+ * @param [options.url] {string}   the grant's target, an https URL or a DID
+ *   URL
+ * @returns {Promise<void>}
+ * @throws {ValidationError}   when a caveat is not an object with a non-empty
+ *   string `type`, or the grant names no target to find the server by
+ * @throws {CaveatNotSupportedError}   when the server lists no `zcapCaveats`,
+ *   or does not list a caveat's `type`
+ * @throws {TargetDereferenceError}   when a DID URL target cannot be
+ *   dereferenced
+ */
+async function requireCaveats(
+  context: ClientContext,
+  { caveats, url }: { caveats: ICaveat[]; url?: string }
+): Promise<void> {
+  // The type promises this shape, and a JavaScript caller may not keep it.
+  if (
+    !Array.isArray(caveats) ||
+    caveats.some(
+      (caveat: ICaveat | null) =>
+        typeof caveat?.type !== 'string' || caveat.type.length === 0
+    )
+  ) {
+    throw new ValidationError(
+      "A grant's `caveats` must be an array, and each caveat an object " +
+        'with a non-empty string `type`.'
+    )
+  }
+  if (url === undefined) {
+    throw new ValidationError(
+      'A grant with `caveats` needs a `target`, or a parent `capability` ' +
+        'that names one, so the server that would enforce them can be asked.'
+    )
+  }
+  const info = await context.serviceAt(
+    url.startsWith('did:') ? await dereferencedTarget(context, url) : url
+  )
+  const { zcapCaveats } = info.entries[AUTHZ_PROFILE_SPEC_ID]
+  const enforced: unknown[] = Array.isArray(zcapCaveats) ? zcapCaveats : []
+  const missing = caveats.find(caveat => !enforced.includes(caveat.type))
+  if (missing !== undefined) {
+    throw new CaveatNotSupportedError(
+      `The server at "${info.description.url}" does not claim to enforce ` +
+        `the \`${missing.type}\` caveat: its ${AUTHZ_PROFILE_SPEC_ID} ` +
+        'service description entry ' +
+        (Array.isArray(zcapCaveats)
+          ? 'does not list it in `zcapCaveats`'
+          : 'carries no `zcapCaveats` list') +
+        '. No grant was issued.'
+    )
+  }
+}
+
+/**
+ * Signs the delegation of a grant whose parent and target are settled. A
+ * grant with caveats is first checked against the server's service
+ * description (see `requireCaveats`), and is returned only when it was signed
+ * with `eddsa-jcs-2022` and carries each caveat. A server refuses a caveat
+ * under any other suite.
+ *
+ * @param context {ClientContext}
+ * @param options {object}
+ * @param options.options {GrantOptions}   the delegate, actions, expiry and
+ *   caveats
  * @param options.rooted {object}   the parent capability (or root id) and
  *   the `invocationTarget` to delegate
  * @returns {Promise<IDelegatedZcap>}
+ * @throws {ValidationError}   when a caveat is malformed, or the grant
+ *   carries caveats and names no target
+ * @throws {CaveatNotSupportedError}   when the server does not claim to
+ *   enforce a caveat
+ * @throws {NotSupportedError}   when a grant with caveats was signed with a
+ *   suite other than `eddsa-jcs-2022`, or was signed without its caveats
  */
 async function signGrant(
   context: ClientContext,
   {
-    options: { to, actions, expires },
+    options: { to, actions, expires, caveats },
     rooted
   }: {
     options: GrantOptions
     rooted: { parent?: IZcap | string; target?: string }
   }
 ): Promise<IDelegatedZcap> {
-  return context.zcapClient.delegate({
+  const delegation = {
     controller: to,
     invocationTarget: rooted.target,
     allowedActions: actions.map(action => action.toUpperCase()),
     expires,
     capability: rooted.parent
+  }
+  // Only an absent or empty list means no caveats. Any other value goes
+  // through `requireCaveats`, which refuses one that is not an array.
+  if (
+    caveats === undefined ||
+    (Array.isArray(caveats) && caveats.length === 0)
+  ) {
+    return context.zcapClient.delegate(delegation)
+  }
+  await requireCaveats(context, {
+    caveats,
+    url:
+      rooted.target ??
+      (typeof rooted.parent === 'object'
+        ? rooted.parent.invocationTarget
+        : undefined)
   })
+  const zcap = await context.zcapClient.delegate({ ...delegation, caveats })
+  const proofs = Array.isArray(zcap.proof) ? zcap.proof : [zcap.proof]
+  if (
+    proofs.some(
+      (proof?: { cryptosuite?: string }) =>
+        proof?.cryptosuite !== CAVEAT_CRYPTOSUITE
+    )
+  ) {
+    throw new NotSupportedError(
+      `A grant with caveats must be signed with \`${CAVEAT_CRYPTOSUITE}\`, ` +
+        "and this client's `ZcapClient` signs delegations with another " +
+        'suite. No grant was issued.'
+    )
+  }
+  // A `ZcapClient` that does not know the `caveats` option signs the grant
+  // without them, and it would act as an unrestricted one.
+  const carried = [zcap.caveat ?? []].flat().map(caveat => caveat?.type)
+  if (caveats.some(caveat => !carried.includes(caveat.type))) {
+    throw new NotSupportedError(
+      "This client's `ZcapClient` signed the grant without its caveats, " +
+        'so it would act as an unrestricted one. No grant was issued.'
+    )
+  }
+  return zcap
 }
 
 /**

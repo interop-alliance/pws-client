@@ -15,8 +15,8 @@ importers:
         specifier: ^8.12.0
         version: 8.12.0
       '@interop/did-method-webvh':
-        specifier: ^5.22.0
-        version: 5.22.0(@interop/data-integrity-core@8.12.0)
+        specifier: ^5.22.1
+        version: 5.22.1(@interop/data-integrity-core@8.12.0)
       '@interop/ed25519-signature':
         specifier: ^7.2.5
         version: 7.2.5(@interop/jsonld-signatures@11.9.0)
@@ -67,8 +67,8 @@ importers:
         specifier: 11.9.0
         version: 11.9.0
       '@interop/web-spaces-server':
-        specifier: ^0.47.2
-        version: 0.47.2(bare-buffer@3.7.3)
+        specifier: ^0.48.0
+        version: 0.48.0(bare-buffer@3.7.3)
       '@playwright/test':
         specifier: ^1.62.1
         version: 1.65.1
@@ -305,8 +305,8 @@ packages:
     resolution: {integrity: sha512-jCRRkwEd+sROnBrhCaYKEr26jW4ivly3lyf0MA8uF7ditMeECsgDblArBZl9MLYL1lT7qPYo5iaJeYRW69nrjA==}
     engines: {node: '>=24.0'}
 
-  '@interop/did-method-webvh@5.22.0':
-    resolution: {integrity: sha512-8YlEjKobxZ6jOCmFAE3wXVjK4SN05Pr5FpD9QMSfYv3CeWnq/g+nY6DXx/wAPL1IkMBZ6wZh96WRngV806MB9w==}
+  '@interop/did-method-webvh@5.22.1':
+    resolution: {integrity: sha512-mWNwG2uZa2xeIGbSrC6XLDA0jtfcaIn55jOLcGM4olUjr0BhR4N7qMiFOIsFvkpW9En1IL1Qc/nPrSp2N+1RHQ==}
     engines: {node: '>=22'}
     peerDependencies:
       '@interop/data-integrity-core': ^8.10.0
@@ -410,10 +410,6 @@ packages:
     peerDependencies:
       '@interop/storage-core': '>=0.41.0 <1.0.0'
 
-  '@interop/storage-core@0.47.0':
-    resolution: {integrity: sha512-LWzmwpKHkGTpQPd/DchlNrUpJhu5SqiqgpSJtCqSg2IkX8oipuLd+JpE1sfXbhXB1Gs+3GN8vUZkTpOZIO8fPw==}
-    engines: {node: '>=22.0'}
-
   '@interop/storage-core@0.48.0':
     resolution: {integrity: sha512-BUo5l16kTduiRHBcoZm/nSOxX6gJaCF7pKpf0JfiJ/U2WWGTFOQL0TcZOCXqhEfA6wuG7UcevFls2RYIgBBOMw==}
     engines: {node: '>=22.0'}
@@ -424,8 +420,8 @@ packages:
     peerDependencies:
       '@interop/storage-core': '>=0.44.0'
 
-  '@interop/web-spaces-server@0.47.2':
-    resolution: {integrity: sha512-8cB1QRC66udQeYyFUw/8HwMRBA2DmM8lRXkgRuB0FSugOzP6ouMmqpZLWjpgj6Xzo/9/OLF2Us/N5GPNAJnIuQ==}
+  '@interop/web-spaces-server@0.48.0':
+    resolution: {integrity: sha512-i7dUv8bfnJra2iyoHZUBoJrXrucNENHEsXi81KHRWskppmlaNToL8gziV4sHvosLEfzFUo9ZvoqKpsOQuGYVSQ==}
     engines: {node: '>=24.0'}
 
   '@interop/x25519-key-agreement-key@5.4.3':
@@ -2034,7 +2030,7 @@ snapshots:
     transitivePeerDependencies:
       - react-native-get-random-values
 
-  '@interop/did-method-webvh@5.22.0(@interop/data-integrity-core@8.12.0)':
+  '@interop/did-method-webvh@5.22.1(@interop/data-integrity-core@8.12.0)':
     dependencies:
       '@interop/data-integrity-core': 8.12.0
       '@noble/curves': 2.4.0
@@ -2198,9 +2194,9 @@ snapshots:
     transitivePeerDependencies:
       - react-native-get-random-values
 
-  '@interop/space-archive@0.12.0(@interop/storage-core@0.47.0)(bare-buffer@3.7.3)':
+  '@interop/space-archive@0.12.0(@interop/storage-core@0.48.0)(bare-buffer@3.7.3)':
     dependencies:
-      '@interop/storage-core': 0.47.0
+      '@interop/storage-core': 0.48.0
       events: 3.3.0
       mime-types: 3.0.2
       tar-stream: 3.3.0(bare-buffer@3.7.3)
@@ -2210,22 +2206,18 @@ snapshots:
       - bare-buffer
       - react-native-b4a
 
-  '@interop/storage-core@0.47.0':
-    dependencies:
-      '@interop/data-integrity-core': 8.12.0
-
   '@interop/storage-core@0.48.0':
     dependencies:
       '@interop/data-integrity-core': 8.12.0
 
   '@interop/vh-resource-log@0.11.0(@interop/data-integrity-core@8.12.0)(@interop/storage-core@0.48.0)':
     dependencies:
-      '@interop/did-method-webvh': 5.22.0(@interop/data-integrity-core@8.12.0)
+      '@interop/did-method-webvh': 5.22.1(@interop/data-integrity-core@8.12.0)
       '@interop/storage-core': 0.48.0
     transitivePeerDependencies:
       - '@interop/data-integrity-core'
 
-  '@interop/web-spaces-server@0.47.2(bare-buffer@3.7.3)':
+  '@interop/web-spaces-server@0.48.0(bare-buffer@3.7.3)':
     dependencies:
       '@fastify/cors': 11.4.3
       '@fastify/multipart': 10.1.9
@@ -2235,7 +2227,7 @@ snapshots:
       '@interop/data-integrity-core': 8.12.0
       '@interop/data-integrity-proof': 3.4.8
       '@interop/did-method-key': 7.5.2
-      '@interop/did-method-webvh': 5.22.0(@interop/data-integrity-core@8.12.0)
+      '@interop/did-method-webvh': 5.22.1(@interop/data-integrity-core@8.12.0)
       '@interop/ed25519-signature': 7.2.5(@interop/jsonld-signatures@11.9.0)
       '@interop/ed25519-verification-key': 8.2.2
       '@interop/ezcap': 7.9.0
@@ -2247,8 +2239,8 @@ snapshots:
       '@interop/lru-memoize': 4.0.3
       '@interop/minimal-cipher': 7.11.1
       '@interop/security-document-loader': 10.1.6
-      '@interop/space-archive': 0.12.0(@interop/storage-core@0.47.0)(bare-buffer@3.7.3)
-      '@interop/storage-core': 0.47.0
+      '@interop/space-archive': 0.12.0(@interop/storage-core@0.48.0)(bare-buffer@3.7.3)
+      '@interop/storage-core': 0.48.0
       '@interop/x25519-key-agreement-key': 5.4.3
       '@interop/zcap': 12.3.1
       '@scure/base': 2.4.0

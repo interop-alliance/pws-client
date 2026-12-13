@@ -13,7 +13,7 @@ export { zcapClientForSigner } from './zcapClient.js'
 export { discoverService, readServiceDescription } from './internal/service.js'
 
 export { parseSpaceTarget } from './internal/paths.js'
-export { allowsAction } from './internal/grant.js'
+export { allowsAction, OWN_RESOURCES_ONLY_CAVEAT } from './internal/grant.js'
 export type { ParsedSpacePath } from './internal/paths.js'
 export { readEtag, writeHeaders } from './internal/conditional.js'
 export { isGovernedDescriptor } from './internal/describe.js'
@@ -50,6 +50,7 @@ export {
   AuthRequiredError,
   NotImplementedError,
   NotSupportedError,
+  CaveatNotSupportedError,
   IncompatibleServerError,
   TargetDereferenceError,
   ConflictError,
@@ -155,6 +156,7 @@ export type {
   PwsVersionEntry,
   ServiceInfo,
   GrantOptions,
+  ICaveat,
   RequestInput,
   DereferenceTarget,
   IZcap,

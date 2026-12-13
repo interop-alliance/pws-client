@@ -156,6 +156,18 @@ export class NotSupportedError extends PwsError {
 }
 
 /**
+ * A grant with a caveat was refused before it was signed, because the server
+ * that answers the grant's target does not claim to enforce the caveat. Its
+ * authorization profile entry carries no `zcapCaveats` member, or the member
+ * does not list the caveat's `type`. A server that ignores caveats would
+ * treat the grant as an unrestricted one, so none is issued. Still a
+ * `NotSupportedError`, and raised before any capability is signed.
+ */
+export class CaveatNotSupportedError extends NotSupportedError {
+  override name = 'CaveatNotSupportedError'
+}
+
+/**
  * A capability's DID URL invocation target could not be dereferenced to the
  * URL it names. Raised by the dereferencer of the `./did-url` entry before
  * any request is signed, so it carries no HTTP status. The causes are a

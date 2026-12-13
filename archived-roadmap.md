@@ -5926,3 +5926,49 @@ rule lives in `discoverService` and `readServiceDescription`, so it holds for a
 because the bare form of a Space URL answers 308. A probe that ends on another
 origin is refused before its status is read, so the error does not report what
 that origin answered.
+
+### WCL-188: [M] Mint a grant that carries the `OwnResourcesOnly` caveat
+
+- status: done (2026-11-24)
+- priority: medium
+- labels: grant, zcap, caveat, api, service-description
+- discovered-from: web-spaces-server WSS-265 and its decision 0008 (2026-11-24)
+- touches:
+  - pws-client: shipped here. `GrantOptions.caveats`, the gate in `signGrant`,
+    README, ARCHITECTURE.md. The client now also speaks authorization profile
+    0.2.
+  - web-spaces-server: shipped in 0.48.0 (WSS-265). It enforces the caveat and
+    lists it as `zcapCaveats` on the authorization profile entry.
+  - portable-web-spaces-spec WASS-138: the profile text for caveats, filed there
+  - pws-conformance-suite PWSCS-42: filed there. Its cases can mint through this
+    option
+- acceptance:
+  - [x] The option name on `GrantOptions` and the name of the refusal error are
+        signed off before they are coded
+  - [x] `grant()` at every handle depth takes caveats and passes them to ezcap's
+        `caveats` option
+  - [x] Before it mints a grant with a caveat, the client reads the server's
+        service description. It refuses to mint when the authorization profile
+        entry carries no `zcapCaveats`, or does not list the caveat's `type`
+  - [x] A capability that carries a caveat is signed with `eddsa-jcs-2022`
+  - [x] A re-delegation beneath a caveated grant needs no option, and a test
+        shows the caveat still binds it
+  - [x] Node tests cover the minted shape and the refusal
+  - [x] A live test against web-spaces-server: a guest creates a Resource, then
+        reads, edits and deletes it, and is refused another guest's Resource
+  - [x] README and CHANGELOG name the option and the two-grant pattern
+
+web-spaces-server 0.48.0 enforces capability caveats. `OwnResourcesOnly` lets a
+guest of a shared Collection reach only the Resources that guest created. The
+client cannot mint such a grant today, since `GrantOptions` has no way to state
+a caveat. `@interop/ezcap` already takes a `caveats` option on delegation.
+
+The read of `zcapCaveats` is what makes the grant safe to issue. A server on a
+verifier released before the must-understand rule ignores `caveat`, and the
+grant would act there as an unrestricted one.
+
+The caveat covers reads too. A guest who reads every Resource and changes only
+its own holds two grants: one that allows `GET` with no caveat, and one that
+allows `POST`, `PUT` and `DELETE` with it. A public-read policy on the
+Collection can stand in for the first. Under the caveat a query and the
+`changes` feed are refused, and the Collection listing is filtered.

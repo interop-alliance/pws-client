@@ -1,6 +1,6 @@
 # PWS Client Roadmap (open items)
 
-nextAvailableId: 188
+nextAvailableId: 191
 
 <!-- roadmap-order:index:start -->
 
@@ -16,6 +16,8 @@ Ready:
 
 - WCL-44 [H] Chunked reads never verify a chunk against its parent document
   (cross-document chunk splice)
+- WCL-189 [M] A caveated grant in DID URL form may lose its caveat when the
+  Space moves
 - WCL-52 [M] The envelope `sequence` is unauthenticated and never validated on
   read
 - WCL-55 [M] Stale and foreign `indexed` entries are carried forward into the
@@ -23,6 +25,7 @@ Ready:
 - WCL-56 [M] The write epoch goes stale with no signal on any write path
 - WCL-96 [M] `resourceDescriptorStore.read()` reads a masked 404 as "no
   descriptor yet"
+- WCL-190 [L] The caveat gate reads a service description of any age
 - WCL-60 [L] `pws.v` is taken from the unauthenticated descriptor, and
   `constants.ts` documents the opposite
 - WCL-95 [L] `PwsTransport` hardening -- feature gate, response validation, and
@@ -270,6 +273,28 @@ one; that choice needs the maintainer's byte-level sign-off before it is coded.
 
 discovered-from: whole-codebase review, 2026-09-11.
 
+### WCL-189: [M] A caveated grant in DID URL form may lose its caveat when the Space moves
+
+- status: todo
+- priority: medium
+- labels: grant, zcap, caveat, did-url, security
+- discovered-from: WCL-188 code review (2026-11-24)
+- touches:
+  - pws-client: `requireCaveats` in `src/internal/grant.ts`, README
+  - web-spaces-server decision 0008: whether a server that accepts
+    `did-url-targets` must also claim the must-understand rule
+- acceptance:
+  - [ ] The maintainer decides between refusing `caveats` on a grant in DID URL
+        form and documenting the limitation
+  - [ ] The chosen behavior is implemented and covered by a node test, or the
+        limitation is stated in the README
+
+The caveat gate asks the server the DID URL dereferences to when the grant is
+signed. A grant in DID URL form keeps verifying after the Space moves to another
+provider. If that provider accepts `did-url-targets` and runs a verifier that
+ignores `caveat`, the grant acts there as an unrestricted one. The client cannot
+check a server the Space has not moved to yet.
+
 ### WCL-52: [M] The envelope `sequence` is unauthenticated and never validated on read
 
 - status: todo
@@ -411,6 +436,24 @@ adopting. The cheapest fix is to translate a create-path 412 that persists into
 the unreadable-host refusal.
 
 discovered-from: whole-codebase review, 2026-09-11.
+
+### WCL-190: [L] The caveat gate reads a service description of any age
+
+- status: todo
+- priority: low
+- labels: grant, caveat, service-description, security
+- discovered-from: WCL-188 code review (2026-11-24)
+- acceptance:
+  - [ ] The maintainer decides whether a caveated grant refreshes discovery
+        first, or the `CaveatNotSupportedError` message names
+        `service({ refresh: true })`
+  - [ ] The chosen behavior is implemented and covered by a node test
+
+`requireCaveats` reads through `serviceAt`, which answers from the memoized
+description or the one passed to the constructor. A long-lived client keeps
+minting caveated grants after its server is rolled back to a verifier that
+ignores `caveat`. A client built before a server upgrade keeps refusing until
+the caller refreshes. The `did-url-targets` gate reads the memo the same way.
 
 ### WCL-60: [L] `pws.v` is taken from the unauthenticated descriptor, and `constants.ts` documents the opposite
 

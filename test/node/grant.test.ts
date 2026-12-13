@@ -12,7 +12,9 @@ import { afterEach, describe, it, expect, vi } from 'vitest'
 
 import {
   AUTHZ_PROFILE_SPEC_ID,
+  CaveatNotSupportedError,
   IncompatibleServerError,
+  OWN_RESOURCES_ONLY_CAVEAT,
   NotSupportedError,
   TargetDereferenceError,
   ValidationError,
@@ -35,6 +37,7 @@ interface DelegateArgs {
   allowedActions?: string[]
   expires?: string | Date
   capability?: unknown
+  caveats?: unknown
 }
 
 /**
@@ -1055,5 +1058,203 @@ describe('grants from a Space handle with `didUrl`', () => {
     expect(lastDelegate()?.capability).toBe(rootCapabilityId(SPACE))
     expect(lastDelegate()?.invocationTarget).toBe(`${SPACE}photos/r`)
     expect(dereferenced).toEqual([])
+  })
+})
+
+describe('grants with caveats', () => {
+  const SPACE = spaceUrlFor('s')
+  const grantOptions = {
+    to: 'did:example:bob',
+    actions: ['POST' as const, 'PUT' as const, 'DELETE' as const],
+    caveats: [OWN_RESOURCES_ONLY_CAVEAT]
+  }
+
+  /**
+   * A client over a delegate spy whose server lists `zcapCaveats` on its
+   * authorization profile entry (left off when `zcapCaveats` is `undefined`)
+   * and whose delegated zcaps carry a proof under `cryptosuite`. The zcaps
+   * carry the caveats in `caveat`, as ezcap writes them, unless
+   * `dropsCaveats` is set.
+   *
+   * @param [options] {object}
+   * @param [options.zcapCaveats] {unknown}
+   * @param [options.cryptosuite] {string}
+   * @param [options.dropsCaveats] {boolean}
+   * @returns {object} { client, lastDelegate }
+   */
+  function caveatClient(
+    options: {
+      zcapCaveats?: unknown
+      cryptosuite?: string
+      dropsCaveats?: boolean
+    } = {}
+  ): {
+    client: PwsClient
+    lastDelegate: () => DelegateArgs | undefined
+  } {
+    // An explicit `undefined` leaves the member off, so no default applies.
+    const { zcapCaveats, cryptosuite, dropsCaveats } = {
+      zcapCaveats: ['OwnResourcesOnly'],
+      cryptosuite: 'eddsa-jcs-2022',
+      dropsCaveats: false,
+      ...options
+    }
+    let captured: DelegateArgs | undefined
+    const description = serviceDescriptionFor()
+    for (const entry of description.specs[AUTHZ_PROFILE_SPEC_ID] ?? []) {
+      Object.assign(entry, { zcapCaveats })
+    }
+    const zcapClient = {
+      invocationSigner: { id: 'did:example:alice#key-1' },
+      async delegate(args: DelegateArgs) {
+        captured = args
+        return {
+          ...args,
+          ...(!dropsCaveats && { caveat: args.caveats }),
+          proof: { type: 'DataIntegrityProof', cryptosuite }
+        }
+      }
+    } as unknown as ConstructorParameters<typeof PwsClient>[0]['zcapClient']
+    const client = new PwsClient({
+      baseServerUrl: baseServerUrlFor(),
+      zcapClient,
+      serviceDescription: description,
+      dereferenceTarget: async ({ invocationTarget }) =>
+        `${SPACE}${invocationTarget.slice('did:webvh:QmScid:alice.example/'.length)}`
+    })
+    return { client, lastDelegate: () => captured }
+  }
+
+  it('passes the caveats to the signer at every handle depth', async () => {
+    const { client, lastDelegate } = caveatClient()
+    const space = client.space('s')
+    const collection = space.collection('comments')
+    for (const handle of [space, collection, collection.resource('r')]) {
+      await handle.grant(grantOptions)
+      expect(lastDelegate()?.caveats).toEqual([{ type: 'OwnResourcesOnly' }])
+      expect(lastDelegate()?.invocationTarget).toBe(handle.url)
+    }
+    await client.grant({ ...grantOptions, target: `${SPACE}comments/` })
+    expect(lastDelegate()?.caveats).toEqual([{ type: 'OwnResourcesOnly' }])
+  })
+
+  it('passes no `caveats` for a grant without the option, or with an empty list', async () => {
+    // The server lists no `zcapCaveats`, and neither grant asks about it.
+    const { client, lastDelegate } = clientWithDelegateSpy()
+    const collection = client.space('s').collection('comments')
+    await collection.grant({ to: 'did:example:bob', actions: ['GET'] })
+    expect(lastDelegate()).not.toHaveProperty('caveats')
+    await collection.grant({
+      to: 'did:example:bob',
+      actions: ['GET'],
+      caveats: []
+    })
+    expect(lastDelegate()).not.toHaveProperty('caveats')
+  })
+
+  it.each([
+    ['has no `zcapCaveats`', undefined, /no `zcapCaveats` list/],
+    ['lists an empty `zcapCaveats`', [], /does not list it/],
+    ['lists other caveat types only', ['SomethingElse'], /does not list it/],
+    [
+      'carries a malformed `zcapCaveats`',
+      'OwnResourcesOnly',
+      /no `zcapCaveats` list/
+    ]
+  ])(
+    'refuses to mint when the server %s',
+    async (_label, zcapCaveats, message) => {
+      const { client, lastDelegate } = caveatClient({ zcapCaveats })
+      const refusal = client
+        .space('s')
+        .collection('comments')
+        .grant(grantOptions)
+      await expect(refusal).rejects.toBeInstanceOf(CaveatNotSupportedError)
+      await expect(refusal).rejects.toBeInstanceOf(NotSupportedError)
+      await expect(refusal).rejects.toThrow(message)
+      await expect(refusal).rejects.toThrow(/OwnResourcesOnly/)
+      expect(lastDelegate()).toBeUndefined()
+    }
+  )
+
+  it('refuses when one of several caveats is not listed', async () => {
+    const { client, lastDelegate } = caveatClient()
+    await expect(
+      client.space('s').grant({
+        ...grantOptions,
+        caveats: [OWN_RESOURCES_ONLY_CAVEAT, { type: 'Unheard' }]
+      })
+    ).rejects.toThrow(/`Unheard`/)
+    expect(lastDelegate()).toBeUndefined()
+  })
+
+  it('refuses a malformed caveat, before signing', async () => {
+    const { client, lastDelegate } = caveatClient()
+    for (const caveat of [null, 'OwnResourcesOnly', {}, { type: '' }]) {
+      await expect(
+        client.space('s').grant({ ...grantOptions, caveats: [caveat as never] })
+      ).rejects.toBeInstanceOf(ValidationError)
+    }
+    expect(lastDelegate()).toBeUndefined()
+  })
+
+  it('refuses `caveats` that is not an array, before signing', async () => {
+    const { client, lastDelegate } = caveatClient()
+    for (const caveats of [OWN_RESOURCES_ONLY_CAVEAT, 'OwnResourcesOnly', '']) {
+      await expect(
+        client.space('s').grant({ ...grantOptions, caveats: caveats as never })
+      ).rejects.toBeInstanceOf(ValidationError)
+    }
+    expect(lastDelegate()).toBeUndefined()
+  })
+
+  it('asks the server of the parent capability when no target is given', async () => {
+    const { client, lastDelegate } = caveatClient()
+    const parent = {
+      id: 'urn:uuid:parent',
+      invocationTarget: `${SPACE}comments/`
+    } as unknown as IZcap
+    await client.grant({ ...grantOptions, capability: parent })
+    expect(lastDelegate()?.caveats).toEqual([{ type: 'OwnResourcesOnly' }])
+    expect(lastDelegate()?.capability).toBe(parent)
+  })
+
+  it('asks the server a DID URL parent dereferences to', async () => {
+    const { client, lastDelegate } = caveatClient()
+    const parent = {
+      id: 'urn:uuid:parent',
+      invocationTarget: 'did:webvh:QmScid:alice.example/comments/'
+    } as unknown as IZcap
+    await client.grant({ ...grantOptions, capability: parent })
+    expect(lastDelegate()?.caveats).toEqual([{ type: 'OwnResourcesOnly' }])
+  })
+
+  it('refuses a caveat grant that names no target at all', async () => {
+    const { client, lastDelegate } = caveatClient()
+    await expect(
+      client.grant({
+        ...grantOptions,
+        capability: { id: 'urn:uuid:parent' } as never
+      })
+    ).rejects.toBeInstanceOf(ValidationError)
+    expect(lastDelegate()).toBeUndefined()
+  })
+
+  it.each([[undefined], ['legacy-suite']])(
+    'withholds a caveat grant signed with another suite (%s)',
+    async cryptosuite => {
+      const { client } = caveatClient({ cryptosuite })
+      const refusal = client.space('s').grant(grantOptions)
+      await expect(refusal).rejects.toBeInstanceOf(NotSupportedError)
+      await expect(refusal).rejects.toThrow(/eddsa-jcs-2022/)
+    }
+  )
+
+  it('withholds a caveat grant the `ZcapClient` signed without its caveats', async () => {
+    const { client, lastDelegate } = caveatClient({ dropsCaveats: true })
+    const refusal = client.space('s').grant(grantOptions)
+    await expect(refusal).rejects.toBeInstanceOf(NotSupportedError)
+    await expect(refusal).rejects.toThrow(/without its caveats/)
+    expect(lastDelegate()?.caveats).toEqual([{ type: 'OwnResourcesOnly' }])
   })
 })

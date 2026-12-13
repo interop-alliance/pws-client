@@ -94,7 +94,7 @@
   "dependencies": {
     "@interop/capability-agent": "^0.2.2",
     "@interop/data-integrity-core": "^8.12.0",
-    "@interop/did-method-webvh": "^5.22.0",
+    "@interop/did-method-webvh": "^5.22.1",
     "@interop/ed25519-signature": "^7.2.5",
     "@interop/edv-client": "^17.9.5",
     "@interop/ezcap": "^7.9.0",
@@ -113,7 +113,7 @@
     "@interop/data-integrity-proof": "3.4.8",
     "@interop/ed25519-verification-key": "^8.2.2",
     "@interop/jsonld-signatures": "11.9.0",
-    "@interop/web-spaces-server": "^0.47.2",
+    "@interop/web-spaces-server": "^0.48.0",
     "@playwright/test": "^1.62.1",
     "@types/node": "^26.1.2",
     "@vitest/coverage-v8": "^4.1.10",
