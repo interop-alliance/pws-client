@@ -13,6 +13,7 @@
  * signer types are re-used from `@interop/data-integrity-core`.
  */
 import type {
+  ICaveat,
   IZcap,
   IDelegatedZcap,
   IRootZcap
@@ -29,7 +30,7 @@ import type {
   ServiceDescriptionVersionEntry
 } from '@interop/storage-core'
 
-export type { IZcap, IDelegatedZcap, IRootZcap, IDID, ISigner }
+export type { ICaveat, IZcap, IDelegatedZcap, IRootZcap, IDID, ISigner }
 
 /**
  * Re-export the shared PWS wire model from `@interop/storage-core`. A
@@ -324,6 +325,12 @@ export interface HandleOptions {
  *   grant is then rooted at `target`'s own root capability (ezcap's
  *   default) and is not Space-revocable. Ignored when `capability` is
  *   given: a re-delegation is rooted wherever its parent's chain is
+ * @property [caveats]       caveats that restrict the grant, each an object
+ *   with a `type`, such as `OWN_RESOURCES_ONLY_CAVEAT`. A caveat binds every
+ *   capability delegated beneath the grant, so a re-delegation does not
+ *   repeat it. The grant is refused with `CaveatNotSupportedError` unless
+ *   the server lists each `type` in the `zcapCaveats` of its service
+ *   description
  */
 export interface GrantOptions {
   to: string
@@ -332,6 +339,7 @@ export interface GrantOptions {
   target?: string
   capability?: IZcap
   spaceUrl?: string
+  caveats?: ICaveat[]
 }
 
 /**

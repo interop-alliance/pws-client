@@ -1,5 +1,35 @@
 # @interop/pws-client Changelog
 
+## 0.113.0 - TBD
+
+### Added
+
+- `GrantOptions.caveats`, an array of `ICaveat` objects. Every `grant()`
+  (`pws.grant`, `Space.grant`, `Collection.grant`, `Resource.grant`) passes it
+  to ezcap, so the minted capability carries a `caveat` member. A re-delegation
+  takes no option, since a caveat on the parent binds every capability beneath
+  it.
+- `OWN_RESOURCES_ONLY_CAVEAT`, a frozen `{ type: 'OwnResourcesOnly' }`, and the
+  `ICaveat` type. A grant carrying it reaches only the Resources whose
+  `createdBy` lists its delegate, reads included. A guest that reads every
+  Resource and changes only its own holds two grants. One allows `GET` without
+  the caveat, and the other allows the writes with it.
+- `CaveatNotSupportedError`, a `NotSupportedError` subclass. Before it signs a
+  grant with caveats, the client reads the service description of the server
+  that answers the grant's target. It throws when the authorization profile
+  entry has no `zcapCaveats` array or the array does not list a caveat's `type`.
+  Nothing is signed.
+- A malformed caveat, `caveats` that is not an array, or a grant with caveats
+  that names no target, throws `ValidationError`. A grant with caveats from a
+  caller-supplied `ZcapClient` is withheld with `NotSupportedError` when its
+  proof is not `eddsa-jcs-2022`, or when the signed capability lacks a caveat.
+
+### Changed
+
+- The client speaks zCap authorization profile versions `0.2` and `0.1`, and
+  prefers `0.2`. `AuthzProfileVersionEntry` may carry `zcapCaveats`.
+- The dev dependency `@interop/web-spaces-server` is `^0.48.0`.
+
 ## 0.112.0 - 2026-11-24
 
 ### Added

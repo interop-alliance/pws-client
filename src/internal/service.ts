@@ -43,9 +43,10 @@ export const SUPPORTED_PWS_VERSIONS = ['0.5']
 /**
  * The zCap authorization profile versions this client speaks, newest first.
  * The profile describes the credential the client constructs: an Ed25519
- * `did:key` capability invocation with the `Digest` header.
+ * `did:key` capability invocation with the `Digest` header. Version `0.2`
+ * adds capability caveats and the `zcapCaveats` member to `0.1`.
  */
-export const SUPPORTED_AUTHZ_PROFILE_VERSIONS = ['0.1']
+export const SUPPORTED_AUTHZ_PROFILE_VERSIONS = ['0.2', '0.1']
 
 /**
  * The versions this client speaks of each companion specification, newest

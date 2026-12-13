@@ -44,7 +44,7 @@ describeLive('service discovery (live server)', () => {
     expect(info.hasFeature({ spec: PWS_SPEC_ID, feature: 'listing' })).toBe(
       true
     )
-    expect(info.entries[AUTHZ_PROFILE_SPEC_ID].version).toBe('0.1')
+    expect(info.entries[AUTHZ_PROFILE_SPEC_ID].version).toBe('0.2')
   })
 
   it('agrees with the base: the description names {base}service and {base}spaces/', async () => {

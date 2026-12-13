@@ -337,7 +337,8 @@ request cannot follow.
 the newest entry in `SUPPORTED_PWS_VERSIONS`, which today holds only `"0.5"`.
 Under the zCap authorization profile, `https://w3id.org/pws/authz-profile`, it
 picks the newest entry in `SUPPORTED_AUTHZ_PROFILE_VERSIONS`, which today holds
-only `"0.1"`. The companion specifications are optional. For each key of
+`"0.2"` and `"0.1"`. Version `0.2` adds capability caveats and the `zcapCaveats`
+member of the entry. The companion specifications are optional. For each key of
 `SUPPORTED_COMPANION_VERSIONS` (encrypted collections, replication, the client
 annex and the wallet profile, each at `"0.1"`) it picks the newest listed entry,
 and a server that lists none has no chosen entry for that key. It ignores other
@@ -1293,6 +1294,24 @@ create.
     pre-flight check names the cause. A handle with no capability, or a root
     capability, is not checked. Do not add a Collection Metadata writer that
     sends its own `PUT`.
+13. **A grant with caveats is gated before it is signed.** `signGrant` in
+    `internal/grant.ts` passes `GrantOptions.caveats` to ezcap's `caveats`
+    delegate option. First, `requireCaveats` checks that `caveats` is an array,
+    that each caveat is an object with a non-empty string `type`, and that the
+    grant names a target, either its own or its parent's. It then reads the
+    service description of the server that answers that target, through
+    `serviceAt(url)`, and refuses with `CaveatNotSupportedError` unless the
+    authorization profile entry has a `zcapCaveats` array that lists every
+    caveat `type`. A server on a verifier older than the must-understand rule
+    ignores `caveat`, so the grant would act there as an unrestricted one.
+    Nothing is signed on refusal. After signing, the proof's `cryptosuite` must
+    be `eddsa-jcs-2022`, because the legacy `Ed25519Signature2020` suite does
+    not cover a caveat object. A caller-supplied `ZcapClient` that signs with
+    another suite gets `NotSupportedError`, and the grant is withheld. So does
+    one that returns a capability whose `caveat` lacks one of the caveats. A
+    re-delegation beneath a caveated grant takes no option. The caveat on the
+    parent binds every capability beneath it. Do not add a grant path that sets
+    `caveat` without `requireCaveats`.
 
 ## Glossary
 
@@ -1393,6 +1412,12 @@ it, and otherwise cover the client-side concepts this file names.
   HTTP method (`GET`, `POST`, `PUT`, `DELETE`), because PWS scopes capabilities
   by verb. A `HEAD` request names `GET`. Avoid: ezcap's `read` / `write`
   actions; `HEAD` as an action.
+- **Caveat** -- an object with a string `type` in the `caveat` member of a
+  capability. It restricts the capability that carries it, and binds every
+  capability delegated beneath it. A server lists the types it enforces in
+  `zcapCaveats` on its authorization profile entry. `OWN_RESOURCES_ONLY_CAVEAT`
+  limits a grant to the Resources its delegate created. Owned by the PWS spec.
+  Avoid: condition, restriction, constraint. See Invariants, item 13.
 - **Codec seam** -- the interface-only boundary between core and any encryption
   implementation: `ResourceCodec` and `EncryptionProvider` in `src/codec.ts`.
   See The codec seam.

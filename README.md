@@ -19,6 +19,7 @@
   - [Collections](#collections)
   - [Resources: JSON and binary](#resources-json-and-binary)
   - [Delegation and sharing](#delegation-and-sharing)
+  - [Restricting a grant with caveats](#restricting-a-grant-with-caveats)
   - [Revoking a capability](#revoking-a-capability)
   - [Public sharing and access-control policies](#public-sharing-and-access-control-policies)
   - [Resource metadata](#resource-metadata)
@@ -288,9 +289,10 @@ and is not checked. `createSpace()` and `listSpaces()` address `{base}spaces/`.
 
 From the document the client selects a version under two `specs` keys. Under
 `https://w3id.org/pws` it speaks only v0.5. Under the zCap authorization
-profile, `https://w3id.org/pws/authz-profile`, it speaks only v0.1. The profile
-describes the credential this client already builds, an Ed25519 `did:key`
-capability invocation with a `Digest` header. See
+profile, `https://w3id.org/pws/authz-profile`, it speaks v0.2 and v0.1, and
+prefers v0.2. Version 0.2 adds capability caveats. The profile describes the
+credential this client already builds, an Ed25519 `did:key` capability
+invocation with a `Digest` header. See
 [Performing Authorized API Calls](https://w3c-ccg.github.io/portable-web-spaces-spec/authz-profile/#performing-authorized-api-calls)
 and
 [Request Body Integrity](https://w3c-ccg.github.io/portable-web-spaces-spec/authz-profile/#request-body-integrity-digest-header).
@@ -299,8 +301,8 @@ collections, replication, the client annex and the wallet profile, and selects
 that entry when the server lists it. A server that lists none is still spoken
 to, and a companion entry whose `features` is malformed is treated as absent.
 The client ignores other `specs` keys and entries without a `version`. If no
-entry names v0.5, if no authorization profile entry names v0.1, or if the
-document is malformed, every signed request rejects with
+entry names v0.5, if no authorization profile entry names v0.2 or v0.1, or if
+the document is malformed, every signed request rejects with
 `IncompatibleServerError` before anything is signed. The message names the
 versions the server offered. A server whose responses carry no `service` link
 predates v0.5 and is refused the same way. The client does not fall back to the
@@ -338,7 +340,7 @@ The spec identifier constants (`PWS_SPEC_ID`, `AUTHZ_PROFILE_SPEC_ID`,
 `ENCRYPTED_COLLECTIONS_SPEC_ID`, `CLIENT_ANNEX_SPEC_ID`, `REPLICATION_SPEC_ID`,
 `WALLET_PROFILE_SPEC_ID`) are exported from the main entry. An
 `AuthzProfileVersionEntry` carries `version` and, when the server lists them,
-`signatureAlgorithms`, `zcapCryptosuites` and `features`.
+`signatureAlgorithms`, `zcapCryptosuites`, `zcapCaveats` and `features`.
 
 Each `features` list is an open token list. A token this client does not know is
 carried along and otherwise ignored. `hasFeature({ spec, feature })` asks
@@ -665,6 +667,70 @@ lowercase forms and normalizes them to uppercase in the signed zcap -- so
 `actions: ['get']` still validates server-side. `HEAD` is not an action. A
 `HEAD` request is authorized as a `GET`: the client signs it with action `GET`,
 and a `GET` grant covers it.
+
+### Restricting a grant with caveats
+
+A caveat restricts the capability that carries it. Pass `caveats` to any
+`grant()`, which is `pws.grant`, `space.grant`, `collection.grant` or
+`resource.grant`. Each caveat is an object with a non-empty string `type`. The
+minted capability carries them in its `caveat` member. `GrantOptions.caveats`
+takes an array.
+
+The one caveat type defined today is `OwnResourcesOnly`, exported as the frozen
+constant `OWN_RESOURCES_ONLY_CAVEAT`. It lets a guest reach only the Resources
+whose `createdBy` lists that guest. It applies to every action the grant allows,
+reads included. The `ICaveat` type is exported too.
+
+```ts
+// A guest may add to a shared Collection, and edit or delete only its own.
+const zcap = await collection.grant({
+  to: guestDid,
+  actions: ['POST', 'PUT', 'DELETE'],
+  caveats: [OWN_RESOURCES_ONLY_CAVEAT]
+})
+```
+
+The principal is the controller of the capability that carries the caveat. A
+capability delegated beneath it acts as that same principal. So a re-delegation
+takes no `caveats` option. The caveat on the parent binds every capability
+beneath it.
+
+Under the caveat, a Collection listing is filtered to the guest's own Resources,
+and `totalItems` counts only those. A query and the `changes` feed are refused.
+The guest can create Resources, and any request at a Resource it did not create
+is answered as a masked 404. So `resource.delete()` with no `ifMatch` treats
+that 404 as already gone, and a refused delete of another party's Resource does
+not throw.
+
+A guest that reads everything and changes only its own Resources holds two
+grants. One allows `GET` and carries no caveat. The other allows `POST`, `PUT`
+and `DELETE` and carries `OWN_RESOURCES_ONLY_CAVEAT`. A public-read policy on
+the Collection can stand in for the first grant.
+
+```ts
+const read = await collection.grant({ to: guestDid, actions: ['GET'] })
+const write = await collection.grant({
+  to: guestDid,
+  actions: ['POST', 'PUT', 'DELETE'],
+  caveats: [OWN_RESOURCES_ONLY_CAVEAT]
+})
+```
+
+Before it signs a grant with caveats, the client reads the service description
+of the server that answers the grant's target. It throws
+`CaveatNotSupportedError`, a `NotSupportedError`, unless the authorization
+profile entry has a `zcapCaveats` array that lists each caveat `type`. A server
+on an older verifier ignores `caveat`, and the grant would act there as an
+unrestricted one. Nothing is signed on refusal.
+
+Other refusals also happen before any grant is issued. A caveat that is not an
+object with a non-empty string `type` throws `ValidationError`. So does a
+`caveats` value that is not an array. So does a grant with caveats that names no
+`target`, when no parent `capability` carries an `invocationTarget`. A
+capability with a caveat must be signed with `eddsa-jcs-2022`, which
+`PwsClient.fromSigner` uses. When a caller-supplied `ZcapClient` signs with
+another suite, the grant is withheld and `NotSupportedError` is thrown. The same
+happens when it returns a capability that lacks one of the caveats.
 
 ### Revoking a capability
 
@@ -2018,6 +2084,11 @@ refused Collection Metadata write: the handle's delegated capability does not
 target the Space URL, which the server would answer with the masked 404. It
 carries that 404 as its `status` and is thrown before the `PUT` is sent. See
 [Who may write Collection metadata](#who-may-write-collection-metadata).
+
+A `CaveatNotSupportedError` (a `NotSupportedError`, told apart by `name`) is a
+refused grant. The server that answers the grant's target does not list a
+caveat's `type` in `zcapCaveats`. It is thrown before anything is signed. See
+[Restricting a grant with caveats](#restricting-a-grant-with-caveats).
 
 A `TargetDereferenceError` is a refused DID URL: a capability target, or a URL
 passed to `request()` or `fromDidUrl()`. It also answers a request from a handle
