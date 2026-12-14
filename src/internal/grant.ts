@@ -608,15 +608,24 @@ async function signGrant(
   ) {
     return context.zcapClient.delegate(delegation)
   }
+  // Copy the caveats before the first await, so a caller cannot change them
+  // while the service description loads. A hole in the array is copied as
+  // an empty object, which `requireCaveats` refuses.
+  const snapshot: ICaveat[] = Array.isArray(caveats)
+    ? Array.from(caveats, (caveat: ICaveat) => ({ ...caveat }))
+    : caveats
   await requireCaveats(context, {
-    caveats,
+    caveats: snapshot,
     url:
       rooted.target ??
       (typeof rooted.parent === 'object'
         ? rooted.parent.invocationTarget
         : undefined)
   })
-  const zcap = await context.zcapClient.delegate({ ...delegation, caveats })
+  const zcap = await context.zcapClient.delegate({
+    ...delegation,
+    caveats: snapshot
+  })
   const proofs = Array.isArray(zcap.proof) ? zcap.proof : [zcap.proof]
   if (
     proofs.some(
@@ -633,7 +642,7 @@ async function signGrant(
   // A `ZcapClient` that does not know the `caveats` option signs the grant
   // without them, and it would act as an unrestricted one.
   const carried = [zcap.caveat ?? []].flat().map(caveat => caveat?.type)
-  if (caveats.some(caveat => !carried.includes(caveat.type))) {
+  if (snapshot.some(caveat => !carried.includes(caveat.type))) {
     throw new NotSupportedError(
       "This client's `ZcapClient` signed the grant without its caveats, " +
         'so it would act as an unrestricted one. No grant was issued.'
