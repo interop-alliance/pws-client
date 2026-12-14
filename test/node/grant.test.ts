@@ -1198,6 +1198,40 @@ describe('grants with caveats', () => {
     expect(lastDelegate()).toBeUndefined()
   })
 
+  it('refuses a sparse `caveats` array, before signing', async () => {
+    const { client, lastDelegate } = caveatClient()
+    const sparse = new Array<never>(1)
+    await expect(
+      client.space('s').grant({ ...grantOptions, caveats: sparse })
+    ).rejects.toBeInstanceOf(ValidationError)
+    const trailingHole = [OWN_RESOURCES_ONLY_CAVEAT]
+    trailingHole.length = 2
+    await expect(
+      client.space('s').grant({ ...grantOptions, caveats: trailingHole })
+    ).rejects.toBeInstanceOf(ValidationError)
+    expect(lastDelegate()).toBeUndefined()
+  })
+
+  it('keeps the caveats given at the call when the caller changes them after', async () => {
+    const { client, lastDelegate } = caveatClient()
+    const emptied = [{ type: 'OwnResourcesOnly' }]
+    const whileEmptied = client
+      .space('s')
+      .grant({ ...grantOptions, caveats: emptied })
+    emptied.length = 0
+    const zcap = await whileEmptied
+    expect(zcap.caveat).toEqual([{ type: 'OwnResourcesOnly' }])
+    expect(lastDelegate()?.caveats).toEqual([{ type: 'OwnResourcesOnly' }])
+
+    const retypedCaveat = { type: 'OwnResourcesOnly' }
+    const whileRetyped = client
+      .space('s')
+      .grant({ ...grantOptions, caveats: [retypedCaveat] })
+    retypedCaveat.type = 'Unheard'
+    await whileRetyped
+    expect(lastDelegate()?.caveats).toEqual([{ type: 'OwnResourcesOnly' }])
+  })
+
   it('refuses `caveats` that is not an array, before signing', async () => {
     const { client, lastDelegate } = caveatClient()
     for (const caveats of [OWN_RESOURCES_ONLY_CAVEAT, 'OwnResourcesOnly', '']) {
