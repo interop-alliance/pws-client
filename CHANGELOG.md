@@ -1,6 +1,6 @@
 # @interop/pws-client Changelog
 
-## 0.113.1 - TBD
+## 0.113.1 - 2026-12-14
 
 ### Changed
 
