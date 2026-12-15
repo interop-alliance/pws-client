@@ -14,8 +14,6 @@ item others wait on with its dependents beneath it.
 
 Ready:
 
-- WCL-44 [H] Chunked reads never verify a chunk against its parent document
-  (cross-document chunk splice)
 - WCL-189 [M] A caveated grant in DID URL form may lose its caveat when the
   Space moves
 - WCL-52 [M] The envelope `sequence` is unauthenticated and never validated on
@@ -234,44 +232,6 @@ by hand. `blocked-by` is the source of truth for ordering (a `WSS-`, `WASS-`,
 An authorization or integrity bound that is weaker than ARCHITECTURE.md or the
 spec claims: ciphertext or a descriptor the client trusts without checking, a
 predicate that fails open, or an input that reaches further than it should.
-
-### WCL-44: [H] Chunked reads never verify a chunk against its parent document (cross-document chunk splice)
-
-- status: todo
-- priority: high
-- labels: encryption, streams, security, integrity
-- touches:
-  - "@interop/edv-client": `getStream` needs to accept and enforce an expected
-    chunk binding, or pws-client wraps the transport it is handed
-  - encrypted-collections spec: whether the chunk-to-parent binding rule is
-    normative is spec text this would add
-- acceptance:
-  - [ ] A chunk body served from a different document is refused with a typed
-        error before its plaintext reaches the caller
-  - [ ] A regression test covers the cross-document splice, distinct from the
-        existing cleartext-id swap test at `test/node/edv-codec.test.ts:788`
-  - [ ] The two comment blocks in `src/edv/EdvCodec.ts` that over-claim the
-        per-chunk AAD coverage are corrected
-
-Each chunk's AAD is the chunk's own transmitted protected header plus its index,
-so it binds position and nothing else, and the header it binds is the one the
-server just handed over. The chunk header does carry `pws.resource` -- verified,
-because `_updateStream` forwards the additional protected parameters -- but
-nothing in pws-client or edv-client ever parses a chunk header, so the binding
-is written and never read. Reproduced: a server that serves document A's
-authentic envelope and answers A's chunk URLs with B's stored chunk bodies makes
-`decode(A, idA, ctx)` return B's plaintext, typed with A's sealed content type,
-with no error raised.
-
-This is adjacent to archived WCL-15's F1, which recorded the same AAD limitation
-but whose landed fix closed only the addressing half: chunks are now fetched by
-the AEAD-bound `pws.resource` rather than the cleartext id. The response-content
-half is still open. The fix is read-side and changes no stored bytes, since the
-binding is already present in every chunk header. It becomes a permanent wire
-decision only if a new header member is added instead of reading the existing
-one; that choice needs the maintainer's byte-level sign-off before it is coded.
-
-discovered-from: whole-codebase review, 2026-09-11.
 
 ### WCL-189: [M] A caveated grant in DID URL form may lose its caveat when the Space moves
 

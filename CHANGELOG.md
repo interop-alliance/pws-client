@@ -1,5 +1,11 @@
 # @interop/pws-client Changelog
 
+## 0.113.1 - TBD
+
+### Changed
+
+- Update to latest data-integrity-core and related deps.
+
 ## 0.113.0 - 2026-12-13
 
 ### Added
